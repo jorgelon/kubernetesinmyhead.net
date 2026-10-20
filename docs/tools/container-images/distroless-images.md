@@ -1,257 +1,137 @@
 # Distroless images
 
-Distroless images are minimal container images that contain only the application and its runtime dependencies, without including package managers, shells, or other standard Linux distribution utilities.
+A distroless image contains only the application and its runtime dependencies. It has no package manager, no shell, and no standard Linux tools.
 
-## Key Benefits
+A smaller image has fewer packages, so it has fewer CVEs to scan, patch and audit. An attacker who gets into the container cannot use a shell or install tools. The cost is harder debugging, because you cannot `exec` into a shell.
 
-- **Reduced Attack Surface**: No shell or package manager means fewer vulnerabilities to exploit
-- **Smaller Image Size**: Only essential runtime components are included
-- **Improved Security**: Minimizes the potential for supply chain attacks
-- **Better Compliance**: Easier to audit and maintain due to fewer components
+## Distroless images (no shell, no package manager)
 
-## Common Use Cases
+| Image                  | Maintainer           | Registry                                             | Base             | libc              |
+|------------------------|----------------------|------------------------------------------------------|------------------|-------------------|
+| scratch                | Docker               | reserved name, not pullable                          | empty            | none              |
+| Google distroless      | Google               | `gcr.io/distroless/`                                 | Debian 13        | glibc             |
+| Chainguard             | Chainguard           | `cgr.dev/`                                           | Wolfi            | glibc (some musl) |
+| Docker Hardened Images | Docker               | `dhi.io/`                                            | Debian or Alpine | glibc or musl     |
+| Ubuntu chiseled        | Canonical, Microsoft | `ubuntu/` on Docker Hub, `mcr.microsoft.com/dotnet/` | Ubuntu           | glibc             |
+| UBI Micro              | Red Hat              | `registry.access.redhat.com/ubi10/ubi-micro`         | RHEL             | glibc             |
+| Azure Linux distroless | Microsoft            | `mcr.microsoft.com/azurelinux/distroless/`           | Azure Linux      | glibc             |
 
-- Production deployments where security is critical
-- Microservices and cloud-native applications
-- Containerized applications that don't require debugging tools in production
+### scratch
 
-## Popular Distroless and Minimal Base Images
+`FROM scratch` starts from an empty file system. Use it only for static binaries. If the application needs CA certificates, time zone data or `/etc/passwd`, you must copy them in.
 
-### True Distroless Images (No Package Manager)
+- [Docker Hub](https://hub.docker.com/_/scratch)
 
-These images do not include package managers in the final image, providing maximum security by eliminating the ability to install additional packages at runtime.
+### Google distroless
 
-#### Google Distroless
+The current images use Debian 13 (trixie). Each image has the tags `latest`, `nonroot`, `debug` and `debug-nonroot`. The `debug` tags add a BusyBox shell.
 
-Primarily maintained by Google and available at `gcr.io/distroless/`.
+| Image                              | Content                                             |
+|------------------------------------|-----------------------------------------------------|
+| `static-debian13`                  | CA certificates, tzdata, `/etc/passwd`. About 2 MiB |
+| `base-nossl-debian13`              | `static` plus glibc                                 |
+| `base-debian13`                    | `base-nossl` plus OpenSSL                           |
+| `cc-debian13`                      | `base` plus libgcc and libstdc++                    |
+| `java17`, `java21`, `java25`       | `-debian13` suffix. OpenJDK runtime                 |
+| `nodejs22`, `nodejs24`, `nodejs26` | `-debian13` suffix. Node.js runtime                 |
+| `python3-debian13`                 | Python 3 runtime                                    |
 
-**Key Features:**
+Google does not publish .NET images. For .NET, use the chiseled images.
 
-- No shell or package manager
-- Supports multiple runtimes: static binaries, Java, Python, Node.js, .NET
-- Based on Debian
+- [GitHub repository](https://github.com/GoogleContainerTools/distroless)
 
-**Size:** ~110MB for multi-stage builds with distroless (vs 848MB without optimization)
+### Chainguard Containers
 
-**Links:**
+Chainguard builds its images from Wolfi. Wolfi is an "undistro" made only for containers, with no kernel. Chainguard rebuilds the images every day and signs them. Each image includes an SBOM (software bill of materials).
 
-- [GitHub Repository](https://github.com/GoogleContainerTools/distroless)
+The standard tag is distroless. The `-dev` tag (for example `latest-dev`) adds a shell and `apk`. Use it only in the build stage.
 
-#### Chainguard Images (Wolfi-based)
+The free Catalog Starter plan gives five images of your choice, with the path `cgr.dev/<organization>/<image>`. Version tags and FIPS images need a paid plan.
 
-Built on Wolfi, a Linux distribution designed for cloud workloads with zero known CVEs.
+Links: [Image directory](https://images.chainguard.dev/), [Documentation](https://edu.chainguard.dev/), [Wolfi](https://github.com/wolfi-dev).
 
-**Key Features:**
+### Docker Hardened Images (DHI)
 
-- Uses glibc (not musl like Alpine)
-- Constantly rebuilt with latest sources
-- Includes SBOMs for every image
-- No kernel (container runtime only)
-- No package manager in runtime image (apk only during build)
+Docker launched DHI in 2025-05 and made them free and open source (Apache 2.0) in 2025-12. The runtime images have no shell and no package manager, and they run as a non-root user. Each image includes an SBOM, VEX data and SLSA Build Level 3 provenance. The `-dev` tags add build tools.
 
-**Available at:** `cgr.dev/chainguard/`
+Run `docker login dhi.io` with a Docker account before you pull. The paid Enterprise tier adds a CVE fix SLA, FIPS and STIG images.
 
-**Links:**
+Links: [Catalog](https://hub.docker.com/hardened-images/catalog), [Documentation](https://docs.docker.com/dhi/).
 
-- [Chainguard Images GitHub](https://github.com/chainguard-images)
-- [Wolfi GitHub](https://github.com/wolfi-dev)
-- [Official Website](https://www.chainguard.dev/)
-- [Image Directory](https://images.chainguard.dev/)
-- [Documentation](https://edu.chainguard.dev/)
+### Ubuntu chiseled
 
-#### Ubuntu Chiseled
+Chisel cuts Ubuntu packages into small "slices" and installs only the files that the application needs. Canonical publishes `ubuntu/jre`, `ubuntu/dotnet-runtime`, `ubuntu/dotnet-aspnet` and `ubuntu/dotnet-deps`. The old `ubuntu/chiselled-jre` repository is archived.
 
-Distroless images built from Ubuntu packages using Chisel.
+On Ubuntu 24.04 and later, these images are "rocks" with Pebble as the entrypoint. Microsoft publishes chiseled .NET images too, for example `mcr.microsoft.com/dotnet/runtime:10.0-noble-chiseled`.
 
-**Key Features:**
+Links: [Official page](https://ubuntu.com/containers/chiseled), [Chisel documentation](https://documentation.ubuntu.com/chisel/), [Docker Hub](https://hub.docker.com/r/ubuntu/jre).
 
-- Uses glibc
-- No shell or package manager in final image
-- Only minimal required dependencies included
-- Carefully sliced packages
+### Red Hat UBI Micro
 
-**Available at:** `ubuntu/` on Docker Hub
+UBI Micro is the smallest UBI image. It has no package manager. You install packages from the host with Buildah or with a multi-stage build. The UBI 9 image is about 23 MB.
 
-**Links:**
+Links: [UBI Micro introduction](https://www.redhat.com/en/blog/introduction-ubi-micro), [Types of container images (RHEL 10)](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/building_running_and_managing_containers/types-of-container-images).
 
-- [Official Page](https://ubuntu.com/containers/chiseled)
-- [Chisel Documentation](https://documentation.ubuntu.com/chisel/)
-- [Docker Hub](https://hub.docker.com/r/ubuntu/chiselled-jre)
+## Minimal images with a shell or a package manager
 
-#### BusyBox
+These images are small but not distroless. If you need a shell, or if the build stage needs a package manager, use one of these images.
 
-Single compact executable with simplified Linux tools.
+| Image                       | Size (approx.)                  | Shell         | Package manager | libc                  |
+|-----------------------------|---------------------------------|---------------|-----------------|-----------------------|
+| BusyBox                     | a few MB                        | yes (`sh`)    | none            | musl, glibc or uclibc |
+| Alpine                      | 3.6 MB compressed               | yes (BusyBox) | `apk`           | musl                  |
+| Debian slim (`trixie-slim`) | 75 MB uncompressed              | yes (bash)    | `apt`           | glibc                 |
+| UBI Minimal                 | 92 MB on disk, 32 MB compressed | yes (bash)    | `microdnf`      | glibc                 |
+| Amazon Linux 2023 minimal   | small                           | yes (bash)    | `microdnf`      | glibc                 |
 
-**Key Features:**
+Some binaries need glibc and do not work with musl. The musl memory allocator can also be slower than the glibc allocator for multi-threaded workloads. Test the application before you move it to Alpine.
 
-- Multiple libc flavors: musl, glibc, uclibc
-- Includes basic utilities (file archiving, process manipulation, etc.)
-- No package manager
-- Extremely minimal
+Links: [BusyBox](https://hub.docker.com/_/busybox), [Alpine](https://hub.docker.com/_/alpine), [Debian](https://hub.docker.com/_/debian), [Red Hat catalog](https://catalog.redhat.com/software/base-images).
 
-**Links:**
+## Java runtime images
 
-- [Official Website](https://busybox.net/)
-- [Docker Hub](https://hub.docker.com/_/busybox)
+| Image                                 | Base                                        | Notes                                                                |
+|---------------------------------------|---------------------------------------------|----------------------------------------------------------------------|
+| `bellsoft/liberica-runtime-container` | Alpaquita Linux (musl or glibc)             | `slim` tags have no `apk` and one layer. Example: `jre-21-slim-musl` |
+| `amazoncorretto`                      | Amazon Linux 2023 (default), Alpine, Debian | Not distroless. `-al2023-headless` tags remove GUI libraries         |
+| `gcr.io/distroless/java21-debian13`   | Debian 13                                   | Distroless OpenJDK                                                   |
+| `ubuntu/jre`                          | Ubuntu                                      | Chiseled, no shell                                                   |
 
-#### Scratch
+Links: [Liberica Runtime Container](https://hub.docker.com/r/bellsoft/liberica-runtime-container), [Amazon Corretto](https://hub.docker.com/_/amazoncorretto).
 
-Docker's most minimal base - literally empty.
+## Choose a base image
 
-**Key Features:**
-
-- Contains nothing at all
-- Only suitable for static binaries
-- Smallest possible image
-
-**Links:**
-
-- [Docker Documentation](https://hub.docker.com/_/scratch)
-
-### Minimal Images with Package Managers
-
-These images include package managers, allowing installation of additional packages at runtime. They offer more flexibility but a larger attack surface compared to true distroless images.
-
-#### Alpine Linux
-
-Popular minimal Linux distribution (~5MB base image).
-
-**Key Features:**
-
-- Uses musl libc (not glibc)
-- BusyBox tool suite
-- apk package manager included
-- Very small size
-
-**Considerations:**
-
-- Some applications require glibc and won't work with musl
-- Performance degradation possible (2x slowdown not uncommon)
-- Limited package availability compared to Debian/Ubuntu
-
-**Links:**
-
-- [Official Website](https://alpinelinux.org/)
-- [Docker Hub](https://hub.docker.com/_/alpine)
-
-#### Debian Slim
-
-Pared-down Debian with commonly needed tools removed.
-
-**Key Features:**
-
-- Uses glibc
-- apt package manager included
-- Good balance between size and functionality
-- ~74MB (vs 118MB for full Debian)
-
-**Links:**
-
-- [Official Website](https://www.debian.org/)
-- [Docker Hub](https://hub.docker.com/_/debian)
-
-#### Red Hat UBI Minimal
-
-RHEL-based minimal image for enterprise environments.
-
-**Key Features:**
-
-- Based on RHEL packages
-- microdnf package manager (scaled-down DNF)
-- Strong security focus and timely updates
-- ~92MB on disk, 32MB compressed
-
-**Considerations:**
-
-- Limited to curated Red Hat packages
-- Best for Red Hat ecosystem (OpenShift, RHEL)
-- Subscription required for non-UBI packages
-
-**Links:**
-
-- [Red Hat Catalog](https://catalog.redhat.com/software/base-images)
-- [UBI FAQ](https://developers.redhat.com/articles/ubi-faq)
-- [Documentation](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/8/html/building_running_and_managing_containers/)
-
-## Comparison Summary
-
-### True Distroless Images (No Runtime Package Manager)
-
-| Image           | Maintainer        | Size       | Package Manager       | libc    | Use Case                       |
-|-----------------|-------------------|------------|-----------------------|---------|--------------------------------|
-| Scratch         | Docker            | 0 MB       | None                  | None    | Static binaries only           |
-| BusyBox         | BusyBox Project   | ~5 MB      | None                  | Various | Basic utilities needed         |
-| Chainguard      | Chainguard        | ~20-80 MB  | None (apk build only) | glibc   | Supply chain security          |
-| Ubuntu Chiseled | Canonical         | ~20-50 MB  | None                  | glibc   | Ubuntu ecosystem               |
-| Distroless      | Google            | ~25-100 MB | None                  | glibc   | Production, high security      |
-
-### Images with Package Managers
-
-| Image           | Maintainer        | Size       | Package Manager  | libc    | Use Case                       |
-|-----------------|-------------------|------------|------------------|---------|--------------------------------|
-| Alpine          | Alpine Linux      | ~5 MB      | apk              | musl    | General purpose, size-critical |
-| Debian Slim     | Debian Project    | ~74 MB     | apt              | glibc   | More tooling, Debian packages  |
-| UBI Minimal     | Red Hat           | ~92 MB     | microdnf         | glibc   | Enterprise/Red Hat ecosystem   |
-
-## Use Cases for Distroless Images
-
-- **Pure static binaries** - Use **scratch** (most minimal, zero attack surface)
-- **Static binaries needing ca-certificates** - Using distroless/static variant
-- **Precompiled Java JAR/WAR files** - Using Java runtime variants
-- **Precompiled Python applications** - Using Python runtime variant
-- **Precompiled Node.js applications** - Using Node.js runtime variants
-- **Precompiled .NET applications** - Using .NET runtime variants
-- **Dynamic binaries requiring glibc** - Using base or glibc-dynamic variants
-- **C/C++ applications** - Using cc variant (includes libgcc, libstdc++)
-- **Go binaries with CGO enabled** - Using base variant (includes glibc and SSL libraries)
-
-## Specific Distroless Implementations
-
-### Liberica Runtime Container (BellSoft)
-
-Optimized Java runtime containers from BellSoft, available as both JDK and JRE variants.
-
-**Available at:** `bellsoft/liberica-runtime-container`
-
-**Links:**
-
-- [Docker Hub](https://hub.docker.com/r/bellsoft/liberica-runtime-container)
-- [BellSoft Documentation](https://bell-sw.com/liberica-runtime-container/)
-- [GitHub Repository](https://github.com/bell-sw/Liberica)
-
-### Amazon Corretto
-
-No-cost, production-ready distribution of OpenJDK from Amazon Web Services.
-
-**Available at:** `amazoncorretto`
-
-**Links:**
-
-- [Docker Hub](https://hub.docker.com/_/amazoncorretto)
-- [ECR Public Gallery](https://gallery.ecr.aws/amazoncorretto/amazoncorretto)
-- [Official Website](https://aws.amazon.com/corretto/)
-- [GitHub Repository](https://github.com/corretto/corretto-docker)
-
-## Multi-Stage Build Pattern
-
-Distroless images are typically used in multi-stage builds where dependencies are installed in a full-featured image, then only the application and runtime are copied to the distroless final image:
+| Application                                                      | Base image                                                   |
+|------------------------------------------------------------------|--------------------------------------------------------------|
+| Static binary, no TLS                                            | `scratch`                                                    |
+| Static binary with TLS (Go with `CGO_ENABLED=0`, Rust with musl) | `distroless/static`                                          |
+| Dynamic binary that needs glibc (Go with CGO)                    | `distroless/base`                                            |
+| C or C++ binary                                                  | `distroless/cc`                                              |
+| Java JAR                                                         | `distroless/java21`, `ubuntu/jre`, Liberica `slim`           |
+| Node.js or Python                                                | `distroless/nodejs24`, `distroless/python3`, Chainguard, DHI |
+| .NET                                                             | Ubuntu chiseled, Chainguard `dotnet-runtime`                 |
+| Red Hat or OpenShift platform                                    | UBI Micro                                                    |
+
+## Multi-stage build pattern
+
+You build the application in a full image. Then you copy only the binary to the distroless image.
 
 ```dockerfile
 # Build stage
-FROM golang:1.21 AS builder
+FROM golang:1.27 AS builder
 WORKDIR /app
 COPY . .
-RUN go build -o myapp
+RUN CGO_ENABLED=0 go build -o myapp
 
 # Final stage
-FROM gcr.io/distroless/static-debian12
+FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=builder /app/myapp /myapp
 ENTRYPOINT ["/myapp"]
 ```
 
-## Important Note on ENTRYPOINT
+## ENTRYPOINT in exec form
 
-Distroless images without a shell require ENTRYPOINT to be specified in exec form (JSON array), not shell form:
+If the image has no shell, write `ENTRYPOINT` and `CMD` in exec form (JSON array). The shell form needs `/bin/sh`.
 
 ```dockerfile
 # Correct - exec form
@@ -259,4 +139,12 @@ ENTRYPOINT ["/myapp", "--flag"]
 
 # Wrong - shell form (requires /bin/sh)
 ENTRYPOINT /myapp --flag
+```
+
+## Debug a distroless container
+
+Use the `:debug` tag only in development. In Kubernetes, attach an ephemeral container with a shell to the running pod:
+
+```bash
+kubectl debug -it <pod> --image=busybox --target=<container>
 ```
