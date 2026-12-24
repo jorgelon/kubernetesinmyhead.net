@@ -54,6 +54,14 @@ jobs:
           # This will handover control about PR rejection to the GitHub side
           max-allowed-issues: 2147483647
 
+      # Code scanning rejects multiple runs with the same category in one SARIF file.
+      # Give each run (one per Codacy tool) its own category.
+      - name: Set a unique category per SARIF run
+        run: |
+          jq '.runs |= (to_entries | map(.value + {automationDetails: {id: "codacy/\(.value.tool.driver.name)/\(.key)/"}}))' \
+            results.sarif > results.unique.sarif
+          mv results.unique.sarif results.sarif
+
       # Upload the SARIF file generated in the previous step
       - name: Upload SARIF results file
         uses: github/codeql-action/upload-sarif@v4
